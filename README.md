@@ -1,6 +1,34 @@
-# Body Fat Formula Documentation
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="static/img/logo-horizontal-gelap.svg">
+  <img src="static/img/logo-horizontal.svg" alt="Kazed" width="220">
+</picture>
 
-Dokumentasi ini menjelaskan dua rumus yang dipakai di kode:
+# Kalkulator Body Fat
+
+Perkirakan persentase body fat dengan pita ukur, tentukan target, pantau perkembangan, dan buat laporan PDF. Bisa dipakai untuk diri sendiri maupun oleh trainer untuk banyak klien.
+
+**Coba langsung:** [kazed-body-fat-calc.vercel.app](https://kazed-body-fat-calc.vercel.app/)
+
+[![Demo Kalkulator Body Fat](docs/demo.gif)](docs/demo.mp4)
+
+Klik gambar untuk membuka [versi video (MP4)](docs/demo.mp4). Nama dan angka di demo adalah data fiktif.
+
+## Fitur
+
+* Body fat (rumus U.S. Navy), massa lemak, BMI, rasio pinggang-tinggi, dan kalori harian
+* Panduan posisi pita ukur yang menyala sesuai kolom yang sedang diisi
+* Dua mode: **Saya** untuk pengguna pribadi, dan **Klien saya** untuk trainer dengan riwayat terpisah per klien
+* Grafik perkembangan, target body fat, dan laporan PDF
+* Cadangan dan pemulihan data, serta unduhan CSV
+* Bahasa Indonesia dan Inggris, satuan cm/kg dan in/lb
+* Mode terang (bawaan) dan mode gelap
+* Data hanya disimpan di browser pengguna
+
+---
+
+# Dokumentasi rumus
+
+Bagian ini menjelaskan dua rumus yang dipakai di kode:
 
 * **US Navy Body Fat Formula** (`navyBF`)
 * **BMI-based Body Fat Estimation** (`bmiBF`)
@@ -14,11 +42,8 @@ Fungsi:
 ```js
 function navyBF(height, neck, waist, hip, g) {
   if (g === 'male') {
-    if (waist <= neck) throw new Error('Waist harus lebih besar dari neck.');
     return 495 / (1.0324 - 0.19077 * Math.log10(waist - neck) + 0.15456 * Math.log10(height)) - 450;
   }
-  if (!hip) throw new Error('Hip wajib diisi untuk female.');
-  if (waist + hip <= neck) throw new Error('Waist + hip harus lebih besar dari neck.');
   return 495 / (1.29579 - 0.35004 * Math.log10(waist + hip - neck) + 0.221 * Math.log10(height)) - 450;
 }
 ```
@@ -65,38 +90,25 @@ Jika digabung:
 
 ### Parameter
 
-* `height`: tinggi badan
-* `neck`: lingkar leher
-* `waist`: lingkar pinggang
-* `hip`: lingkar pinggul, wajib untuk wanita
+* `height`: tinggi badan (cm)
+* `neck`: lingkar leher (cm)
+* `waist`: lingkar pinggang (cm)
+* `hip`: lingkar pinggul (cm), wajib untuk wanita
 * `g`: gender, diharapkan bernilai `'male'` atau selain itu dianggap female pada implementasi saat ini
 
-### Validasi di fungsi
+### Validasi
 
-#### Pria
+Input diperiksa oleh `validate()` sebelum rumus dijalankan:
 
+* semua ukuran wajib diisi dan berada dalam batas `LIMITS` (`hip` hanya untuk wanita)
+* usia 18 sampai 100 tahun
 * `waist` harus lebih besar dari `neck`
-* jika tidak, fungsi akan melempar error:
 
-```js
-throw new Error('Waist harus lebih besar dari neck.');
-```
-
-#### Wanita
-
-* `hip` wajib diisi
-* `waist + hip` harus lebih besar dari `neck`
-* jika tidak, fungsi akan melempar error
+`computeResult()` mengembalikan `null` kalau hasilnya 0% ke bawah atau 100% ke atas.
 
 ### Catatan satuan
 
-Rumus ini umumnya dipakai dengan **inci**.
-
-Kalau input yang digunakan adalah **cm**, hasil bisa berbeda dari referensi standar kecuali semua parameter dikonversi dulu ke inci:
-
-```js
-const toInch = (cm) => cm / 2.54;
-```
+Koefisien rumus di atas adalah versi metrik, jadi semua ukuran harus dalam **cm**. Jangan dikonversi ke inci, karena hasilnya akan salah.
 
 ---
 
@@ -151,8 +163,8 @@ dengan:
 ## 3. Contoh penggunaan
 
 ```js
-const maleNavy = navyBF(70, 15, 32, null, 'male');
-const femaleNavy = navyBF(65, 13, 28, 36, 'female');
+const maleNavy = navyBF(178, 38, 81, null, 'male');
+const femaleNavy = navyBF(165, 33, 71, 91, 'female');
 
 const maleBmiBF = bmiBF(24.2, 28, 'male');
 const femaleBmiBF = bmiBF(24.2, 28, 'female');
@@ -162,19 +174,24 @@ const femaleBmiBF = bmiBF(24.2, 28, 'female');
 
 ## 4. Catatan implementasi
 
-Beberapa hal yang perlu diperhatikan dari implementasi saat ini:
+1. Semua ukuran tubuh pada `navyBF()` memakai **cm**. Input inci dan lb dikonversi dulu ke cm dan kg.
+2. `navyBF` menganggap semua nilai selain `'male'` sebagai female.
+3. Ada dua mode: "Saya" untuk mengukur diri sendiri dan "Klien saya" untuk trainer. Riwayat keduanya terpisah.
+4. Riwayat disimpan (per nama klien di mode trainer) di `localStorage` browser, tanpa database, jadi tidak tersinkron antar perangkat. Tombol Cadangkan dan Pulihkan memindahkannya lewat file `.json`; pemulihan menggabungkan data tanpa menimpa.
 
-1. `navyBF` menganggap semua nilai selain `'male'` sebagai female.
-2. Pada female, validasi `if (!hip)` akan menganggap `0`, `null`, `undefined`, atau string kosong sebagai tidak valid.
-3. Untuk akurasi yang lebih baik, sebaiknya validasi gender dibuat eksplisit.
-4. Untuk dokumentasi publik, tulis dengan jelas apakah input menggunakan **inci** atau **cm**.
+Susunan file:
 
-Contoh validasi yang lebih aman:
+* `static/js/calc.js`: rumus, batas kategori, dan validasi
+* `static/js/i18n.js`: teks Inggris dan teks dinamis (teks Indonesia statis ada di `templates/index.html`)
+* `static/js/script.js`: form, hasil, target, riwayat, dan grafik
+* `static/js/report.js`: isi laporan PDF klien
+* `static/js/pdf.js`: pembuat file PDF, tanpa library tambahan
 
-```js
-if (!['male', 'female'].includes(g)) {
-  throw new Error("Gender harus 'male' atau 'female'.");
-}
+Menjalankan secara lokal:
+
+```bash
+pip install -r requirements.txt
+python app.py
 ```
 
 ---
@@ -183,5 +200,5 @@ if (!['male', 'female'].includes(g)) {
 
 * `navyBF()` memakai **US Navy body density formula** lalu mengonversinya ke **body fat percentage** dengan rumus `495 / density - 450`
 * `bmiBF()` memakai rumus estimasi body fat berbasis **BMI, usia, dan gender**
-* Untuk `navyBF()`, pastikan satuan konsisten dan idealnya menggunakan **inci**
+* Untuk `navyBF()`, semua ukuran harus dalam **cm**
 * Untuk female pada `navyBF()`, parameter `hip` wajib diisi
